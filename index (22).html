@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kiểm Tra IP & Thiết Bị</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: #060a12;
+      color: #f8fafc;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      text-align: center;
+    }
+    .box {
+      max-width: 460px;
+      width: 100%;
+      background: #111827;
+      border: 1px solid #1f2937;
+      border-radius: 16px;
+      padding: 26px 22px;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.55);
+    }
+    .spinner {
+      width: 36px;
+      height: 36px;
+      margin: 0 auto 14px auto;
+      border: 3px solid #1e293b;
+      border-top-color: #38bdf8;
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    h2 { margin: 0 0 8px 0; font-size: 18px; }
+    p { margin: 0; font-size: 14px; line-height: 1.55; color: #cbd5e1; }
+    .meta {
+      margin-top: 10px;
+      font-size: 12px;
+      color: #94a3b8;
+      word-break: break-word;
+    }
+    .notice {
+      margin-top: 14px;
+      padding: 14px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.5;
+      display: none;
+    }
+    .notice.ok {
+      display: block;
+      background: rgba(20, 83, 45, 0.55);
+      border: 1px solid #22c55e;
+      color: #dcfce7;
+    }
+    .notice.dup {
+      display: block;
+      background: rgba(127, 29, 29, 0.6);
+      border: 1px solid #ef4444;
+      color: #fecaca;
+    }
+    .btn-admin {
+      margin-top: 18px;
+      background: #1e293b;
+      color: #94a3b8;
+      border: 1px solid #334155;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .admin-panel {
+      display: none;
+      max-width: 1120px;
+      width: 100%;
+      background: #111827;
+      border: 1px solid #1f2937;
+      border-radius: 14px;
+      padding: 20px;
+      text-align: left;
+    }
+    .adm-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .adm-top h2 { margin: 0; font-size: 16px; color: #f8fafc; }
+    .adm-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      background: #0b1120;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      padding: 7px 11px;
+      border-radius: 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .btn-ok { background: #15803d; border-color: #166534; font-weight: 700; }
+    .btn-del { background: #b91c1c; border-color: #991b1b; font-weight: 700; }
+    .tbl-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #1e293b; white-space: nowrap; }
+    th { background: #0f172a; color: #93c5fd; }
+    .tag-ok { background: #14532d; color: #86efac; padding: 2px 8px; border-radius: 999px; font-weight: 700; }
+    .tag-no { background: #7f1d1d; color: #fca5a5; padding: 2px 8px; border-radius: 999px; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div id="silentBox" class="box">
+    <div id="spinner" class="spinner"></div>
+    <h2 id="titleText">Đang kiểm tra IP & thiết bị...</h2>
+    <p id="statusText">Vui lòng đợi trong giây lát.</p>
+    <div id="metaText" class="meta"></div>
+    <div id="userNotice" class="notice"></div>
+    <button class="btn-admin" onclick="openAdmin()">Quản trị</button>
+  </div>
+
+  <div id="adminPanel" class="admin-panel">
+    <div class="adm-top">
+      <h2>🛡️ NHẬT KÝ KIỂM TRA IP & THIẾT BỊ (CHẾ ĐỘ KHẮT KHE)</h2>
+      <div class="adm-actions">
+        <button class="btn-ok" onclick="exportCSV()">Xuất CSV</button>
+        <button onclick="exportJSON()">Xuất JSON</button>
+        <button class="btn-del" onclick="wipeData()">Xóa log</button>
+        <button onclick="closeAdmin()">Đóng</button>
+      </div>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Kết quả</th>
+            <th>Lý do chi tiết</th>
+            <th>UID</th>
+            <th>UID Gốc</th>
+            <th>IPs</th>
+            <th>HW Hash</th>
+            <th>FP Hash</th>
+            <th>Thiết bị / Màn hình</th>
+            <th>Thời gian</th>
+          </tr>
+        </thead>
+        <tbody id="logBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const BOT_TOKEN = "8975298338:AAHVmwI_ZI3g9qxeGDQmP0IV2_thgHgXR3o";
+    const ADMIN_ID = "7577500803";
+    const ADMIN_PIN = "7577500803";
+
+    const DB_KEY = "strict_1ip_1dev_1tg_v6_strict";
+    const qs = new URLSearchParams(window.location.search || "");
+    const uid = (qs.get("uid") || qs.get("user_id") || "").trim();
+    const uname = (qs.get("username") || qs.get("user") || "").trim();
+    const ref = (qs.get("ref") || "").trim();
+    const redirectTo = (qs.get("redirect") || "").trim();
+
+    let uiShown = false;
+
+    function showUserResult(isDup, reasonText, ipStr, devStr) {
+      const sp = document.getElementById("spinner");
+      const title = document.getElementById("titleText");
+      const desc = document.getElementById("statusText");
+      const meta = document.getElementById("metaText");
+      const box = document.getElementById("userNotice");
+      if (sp) sp.style.display = "none";
+
+      if (meta) {
+        meta.textContent = "UID: " + (uid || "Chưa có") + " • IP: " + (ipStr || "N/A") + (devStr ? " • " + devStr : "");
+      }
+
+      if (isDup) {
+        if (title) title.textContent = "🚨 PHÁT HIỆN TRÙNG IP / THIẾT BỊ";
+        if (desc) desc.textContent = "Chi tiết: " + (reasonText || "Trùng thông tin với tài khoản khác.");
+        if (box) {
+          box.className = "notice dup";
+          box.textContent = "Bạn đang buff reff sẽ bị khóa vĩnh viễn nếu cố tình vi phạm.";
+        }
+      } else {
+        if (title) title.textContent = "✅ KHÔNG TRÙNG IP / THIẾT BỊ";
+        if (desc) desc.textContent = "Chi tiết: " + (reasonText || "Hợp lệ, chưa trùng với tài khoản khác.");
+        if (box) {
+          box.className = "notice ok";
+          box.textContent = "Kiểm tra thành công: Thiết bị & IP của bạn không bị trùng.";
+        }
+      }
+      uiShown = true;
+    }
+
+    function withTimeout(promise, ms, fallbackVal) {
+      return Promise.race([
+        Promise.resolve().then(() => promise).catch(() => fallbackVal),
+        new Promise(resolve => setTimeout(() => resolve(fallbackVal), ms))
+      ]);
+    }
+
+    function getLogs() {
+      try {
+        const raw = localStorage.getItem(DB_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function setLogs(arr) {
+      try { localStorage.setItem(DB_KEY, JSON.stringify(arr)); } catch (e) {}
+    }
+
+    async function sha256(str) {
+      try {
+        if (window.crypto && window.crypto.subtle && window.TextEncoder) {
+          const buf = new TextEncoder().encode(str);
+          const h = await crypto.subtle.digest("SHA-256", buf);
+          return Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2, "0")).join("");
+        }
+      } catch (e) {}
+      let h1 = 0x811c9dc5;
+      for (let i = 0; i < str.length; i++) {
+        h1 ^= str.charCodeAt(i);
+        h1 = Math.imul(h1, 0x01000193);
+      }
+      return (h1 >>> 0).toString(16).padStart(8, "0").repeat(8);
+    }
+
+    function getCanvasFP() {
+      try {
+        const c = document.createElement("canvas");
+        c.width = 320; c.height = 80;
+        const ctx = c.getContext("2d");
+        if (!ctx) return "no_ctx";
+        ctx.textBaseline = "alphabetic";
+        ctx.fillStyle = "#f97316";
+        ctx.fillRect(10, 10, 165, 36);
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "16px Arial";
+        ctx.fillText("StrictAntiClone_2026!", 16, 33);
+        ctx.strokeStyle = "#10b981";
+        ctx.beginPath(); ctx.arc(230, 40, 20, 0, Math.PI * 2); ctx.stroke();
+        return c.toDataURL().slice(-96);
+      } catch (e) { return "canvas_blocked"; }
+    }
+
+    function getWebGLFP() {
+      try {
+        const c = document.createElement("canvas");
+        const gl = c.getContext("webgl") || c.getContext("experimental-webgl");
+        if (!gl) return { vendor: "no_webgl", renderer: "no_webgl" };
+        const ext = gl.getExtension("WEBGL_debug_renderer_info");
+        if (!ext) return { vendor: "masked", renderer: "masked" };
+        return {
+          vendor: String(gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) || ""),
+          renderer: String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || "")
+        };
+      } catch (e) { return { vendor: "err", renderer: "err" }; }
+    }
+
+    function getAudioFP() {
+      return new Promise(resolve => {
+        try {
+          const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+          if (!AC) return resolve("no_audio");
+          const ctx = new AC(1, 44100, 44100);
+          const osc = ctx.createOscillator();
+          osc.type = "triangle"; osc.frequency.value = 10000;
+          const comp = ctx.createDynamicsCompressor();
+          osc.connect(comp); comp.connect(ctx.destination); osc.start(0);
+          const p = ctx.startRendering();
+          if (p && typeof p.then === "function") {
+            p.then(buf => {
+              const ch = buf.getChannelData(0);
+              let sum = 0;
+              for (let i = 4500; i < 5000; i++) sum += Math.abs(ch[i]);
+              resolve(sum.toFixed(6));
+            }).catch(() => resolve("audio_err"));
+          } else {
+            resolve("no_promise");
+          }
+        } catch (e) { resolve("audio_err"); }
+      });
+    }
+
+    function getFontsFP() {
+      try {
+        if (!document.body) return "no_body";
+        const list = ["Arial", "Verdana", "Times New Roman", "Courier New", "Georgia", "Tahoma", "Roboto", "Helvetica"];
+        const s = document.createElement("span");
+        s.style.position = "absolute";
+        s.style.left = "-9999px";
+        s.style.fontSize = "68px";
+        s.innerHTML = "mmmmmmmmmmlli";
+        document.body.appendChild(s);
+        const out = list.map(f => {
+          s.style.fontFamily = "'" + f + "', monospace";
+          return f + ":" + s.offsetWidth + "x" + s.offsetHeight;
+        });
+        document.body.removeChild(s);
+        return out.join("|");
+      } catch (e) { return "fonts_err"; }
+    }
+
+    function getWebRTCIPs() {
+      return new Promise(resolve => {
+        const ips = new Set();
+        const RTC = window.RTCPeerConnection || window.webkitRTCPeerConnection;
+        if (!RTC) return resolve([]);
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          try { pc.close(); } catch (e) {}
+          resolve(Array.from(ips));
+        };
+        let pc;
+        const timer = setTimeout(finish, 600);
+        try {
+          pc = new RTC({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+          pc.createDataChannel("");
+          pc.onicecandidate = e => {
+            if (!e || !e.candidate || !e.candidate.candidate) return;
+            const m = e.candidate.candidate.match(/([0-9]{1,3}(\.[0-9]{1,3}){3})/);
+            if (m) ips.add(m[1]);
+          };
+          pc.createOffer().then(o => pc.setLocalDescription(o)).catch(finish);
+        } catch (e) {
+          finish();
+        }
+      });
+    }
+
+    async function fetchJsonFast(url, timeoutMs = 1200) {
+      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const t = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, timeoutMs) : null;
+      try {
+        const r = await fetch(url, ctrl ? { signal: ctrl.signal } : {});
+        return await r.json();
+      } finally {
+        if (t) clearTimeout(t);
+      }
+    }
+
+    // Truy vấn đa nguồn để thu thập mọi IP công khai của thiết bị/mạng
+    async function collectAllIPs() {
+      const setIps = new Set();
+      const tasks = [
+        fetchJsonFast("https://ipwho.is/", 1200).then(d => { if (d && d.ip) setIps.add(String(d.ip).trim()); }).catch(() => {}),
+        fetchJsonFast("https://api.ipify.org?format=json", 1200).then(d => { if (d && d.ip) setIps.add(String(d.ip).trim()); }).catch(() => {}),
+        fetchJsonFast("https://api64.ipify.org?format=json", 1200).then(d => { if (d && d.ip) setIps.add(String(d.ip).trim()); }).catch(() => {}),
+        fetchJsonFast("https://ipapi.co/json/", 1200).then(d => { if (d && d.ip) setIps.add(String(d.ip).trim()); }).catch(() => {}),
+        withTimeout(getWebRTCIPs(), 650, []).then(arr => {
+          (arr || []).forEach(ip => {
+            if (ip && !/^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[0-1])\.|127\.)/.test(ip)) {
+              setIps.add(String(ip).trim());
+            }
+          });
+        }).catch(() => {})
+      ];
+      await withTimeout(Promise.allSettled(tasks), 1400, null);
+      return Array.from(setIps).filter(Boolean);
+    }
+
+    function getIpv4Subnet24(ip) {
+      const m = String(ip || "").match(/^(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}$/);
+      return m ? m[1] : "";
+    }
+
+    function detectHardEmulatorOrBot(hw, full) {
+      const ua = (navigator.userAgent || "").toLowerCase();
+      const gpu = (hw.webglRenderer || "").toLowerCase();
+      if (navigator.webdriver) return "WebDriver";
+      if (/headless|phantomjs|selenium|puppeteer|playwright/.test(ua)) return "Headless/Bot";
+      if (/swiftshader|llvmpipe|bluestacks|ldplayer|nox|memu|genymotion|virtualbox|vmware/.test(gpu) ||
+          /bluestacks|ldplayer|nox|memu/.test(ua)) {
+        return "Giả lập / Máy ảo";
+      }
+      return "";
+    }
+
+    function postTgFireAndForget(chatId, text) {
+      if (!BOT_TOKEN || !chatId) return;
+      try {
+        fetch("https://api.telegram.org/bot" + encodeURIComponent(BOT_TOKEN) + "/sendMessage", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            chat_id: chatId,
+            text: text,
+            parse_mode: "HTML",
+            disable_web_page_preview: true
+          })
+        }).catch(() => {});
+      } catch (e) {}
+    }
+
+    async function runInstantCheck() {
+      const hardGuard = setTimeout(() => {
+        if (!uiShown) showUserResult(false, "Đã kiểm tra nhanh (quá thời gian mạng).", "unknown", "");
+      }, 1800);
+
+      try {
+        const webgl = getWebGLFP();
+        const [allIps, audioFP] = await Promise.all([
+          collectAllIPs(),
+          withTimeout(getAudioFP(), 500, "audio_timeout")
+        ]);
+
+        const primaryIp = allIps[0] || "unknown";
+        const sub24List = allIps.map(getIpv4Subnet24).filter(Boolean);
+
+        // HW Hash: nhận diện phần cứng cốt lõi (khắt khe hơn)
+        const hwStrict = {
+          platform: navigator.platform || "",
+          screen: (screen && screen.width ? screen.width : 0) + "x" + (screen && screen.height ? screen.height : 0),
+          colorDepth: (screen && screen.colorDepth) || 0,
+          pixelRatio: window.devicePixelRatio || 1,
+          timezone: (Intl && Intl.DateTimeFormat ? Intl.DateTimeFormat().resolvedOptions().timeZone : "") || "",
+          hardwareConcurrency: navigator.hardwareConcurrency || 0,
+          deviceMemory: navigator.deviceMemory || 0,
+          touchPoints: navigator.maxTouchPoints || 0,
+          webglVendor: webgl.vendor,
+          webglRenderer: webgl.renderer,
+          audio: audioFP
+        };
+
+        // FP Hash: nhận diện đầy đủ trình duyệt + canvas + font + UA
+        const fpStrict = {
+          ...hwStrict,
+          canvas: getCanvasFP(),
+          fonts: getFontsFP(),
+          language: navigator.language || "",
+          ua: navigator.userAgent || ""
+        };
+
+        const hwHash = await sha256(JSON.stringify(hwStrict));
+        const fpHash = await sha256(JSON.stringify(fpStrict));
+        const botOrEmuReason = detectHardEmulatorOrBot(hwStrict, fpStrict);
+
+        const logs = getLogs();
+
+        // Đối chiếu khắt khe với mọi bản ghi HỢP LỆ trước đó
+        let matchedRecord = null;
+        let matchReasons = [];
+
+        for (const r of logs) {
+          if (!r || !r.ok || !r.uid) continue;
+          const rIps = Array.isArray(r.ips) && r.ips.length ? r.ips : (r.ip && r.ip !== "unknown" ? [r.ip] : []);
+          const rSubs = rIps.map(getIpv4Subnet24).filter(Boolean);
+
+          const reasons = [];
+          const exactIpMatch = allIps.some(ip => ip !== "unknown" && rIps.includes(ip));
+          const subnet24Match = !exactIpMatch && sub24List.some(s => s && rSubs.includes(s));
+          const exactFpMatch = Boolean(r.fpHash && r.fpHash === fpHash);
+          const exactHwMatch = Boolean(r.hwHash && r.hwHash === hwHash);
+          const sameGpuAndScreen = Boolean(
+            r.gpu && webgl.renderer && webgl.renderer !== "no_webgl" &&
+            r.gpu === webgl.renderer && r.screen === hwStrict.screen
+          );
+
+          if (exactIpMatch) reasons.push("TRUNG_IP");
+          else if (subnet24Match) reasons.push("TRUNG_DAI_IP_24");
+
+          if (exactFpMatch) reasons.push("TRUNG_FINGERPRINT");
+          else if (exactHwMatch) reasons.push("TRUNG_PHAN_CUNG_HW");
+          else if (sameGpuAndScreen) reasons.push("TRUNG_GPU_MAN_HINH");
+
+          if (reasons.length > 0) {
+            matchedRecord = r;
+            matchReasons = reasons;
+            break;
+          }
+        }
+
+        let isDuplicate = false;
+        let reasonText = "KHONG_TRUNG_MOI_HOP_LE";
+        let ownerUid = "";
+
+        if (!uid) {
+          isDuplicate = true;
+          reasonText = "THIEU_UID_TELEGRAM";
+        } else if (botOrEmuReason) {
+          isDuplicate = true;
+          reasonText = "GIA_LAP_HOAC_BOT (" + botOrEmuReason + ")";
+        } else if (matchedRecord) {
+          ownerUid = String(matchedRecord.uid);
+          if (ownerUid !== String(uid)) {
+            isDuplicate = true;
+            reasonText = "TRUNG_VOI_UID_KHAC (" + matchReasons.join(" + ") + ")";
+          } else {
+            isDuplicate = false;
+            reasonText = "KHONG_TRUNG_CHINH_CHU";
+          }
+        }
+
+        const nowStr = new Date().toLocaleString("vi-VN");
+        const devShort = (webgl.renderer && webgl.renderer !== "no_webgl" ? webgl.renderer : (navigator.platform || "Thiết bị")) + " (" + hwStrict.screen + ")";
+        const ipDisplay = allIps.length ? allIps.join(", ") : "unknown";
+
+        const entry = {
+          ok: !isDuplicate,
+          isDuplicate,
+          reasonText,
+          uid,
+          uname,
+          ref,
+          ownerUid,
+          ip: primaryIp,
+          ips: allIps,
+          hwHash,
+          fpHash,
+          gpu: webgl.renderer,
+          screen: hwStrict.screen,
+          devShort,
+          time: nowStr
+        };
+
+        logs.push(entry);
+        setLogs(logs);
+
+        showUserResult(isDuplicate, reasonText, ipDisplay, devShort);
+
+        if (isDuplicate) {
+          const admDupMsg =
+            "🚨 <b>PHÁT HIỆN TRÙNG IP / THIẾT BỊ (KHẮT KHE)</b>\n" +
+            "• TK kiểm tra: <code>" + (uid || "N/A") + "</code> " + (uname ? "(@" + uname + ")" : "") + "\n" +
+            "• TK gốc trước đó: <code>" + (ownerUid || "N/A") + "</code> | Ref: <code>" + (ref || "N/A") + "</code>\n" +
+            "• Lý do: <b>" + reasonText + "</b>\n" +
+            "• IP: <code>" + ipDisplay + "</code>\n" +
+            "• HW: <code>" + hwHash.slice(0, 14) + "...</code> | FP: <code>" + fpHash.slice(0, 14) + "...</code>\n" +
+            "• Thiết bị: " + devShort + "\n" +
+            "• Thời gian: " + nowStr;
+          postTgFireAndForget(ADMIN_ID, admDupMsg);
+          if (uid && String(uid) !== String(ADMIN_ID)) {
+            postTgFireAndForget(uid, "⚠️ Bạn đang buff reff sẽ bị khóa vĩnh viễn nếu cố tình vi phạm.");
+          }
+        } else {
+          const admOkMsg =
+            "✅ <b>KHÔNG TRÙNG IP / THIẾT BỊ (HỢP LỆ)</b>\n" +
+            "• TK kiểm tra: <code>" + (uid || "N/A") + "</code> " + (uname ? "(@" + uname + ")" : "") + " | Ref: <code>" + (ref || "N/A") + "</code>\n" +
+            "• Trạng thái: <b>" + reasonText + "</b>\n" +
+            "• IP: <code>" + ipDisplay + "</code>\n" +
+            "• Thiết bị: " + devShort + "\n" +
+            "• Thời gian: " + nowStr;
+          postTgFireAndForget(ADMIN_ID, admOkMsg);
+          if (uid && String(uid) !== String(ADMIN_ID)) {
+            postTgFireAndForget(uid, "✅ IP và thiết bị của bạn không bị trùng, xác thực hợp lệ.");
+          }
+        }
+
+        if (redirectTo && /^https?:\/\//i.test(redirectTo)) {
+          setTimeout(() => window.location.replace(redirectTo), 1200);
+        }
+      } catch (e) {
+        if (!uiShown) showUserResult(false, "Đã hoàn tất kiểm tra.", "unknown", "");
+      } finally {
+        clearTimeout(hardGuard);
+      }
+    }
+
+    function renderLogs() {
+      const logs = getLogs();
+      const body = document.getElementById("logBody");
+      if (!logs.length) {
+        body.innerHTML = '<tr><td colspan="10" style="text-align:center;color:#94a3b8;padding:14px;">Chưa có dữ liệu kiểm tra.</td></tr>';
+        return;
+      }
+      body.innerHTML = logs.slice().reverse().map((x, i) => {
+        const ipListText = (Array.isArray(x.ips) && x.ips.length) ? x.ips.join(", ") : (x.ip || "");
+        return (
+          "<tr>" +
+            "<td>#" + (logs.length - i) + "</td>" +
+            "<td>" + (x.ok ? '<span class="tag-ok">KHÔNG TRÙNG</span>' : '<span class="tag-no">BỊ TRÙNG</span>') + "</td>" +
+            "<td>" + (x.reasonText || "") + "</td>" +
+            "<td><code>" + (x.uid || "-") + "</code></td>" +
+            "<td><code>" + (x.ownerUid || "-") + "</code></td>" +
+            "<td><code>" + ipListText + "</code></td>" +
+            "<td><code>" + ((x.hwHash || "").slice(0, 12)) + "...</code></td>" +
+            "<td><code>" + ((x.fpHash || "").slice(0, 12)) + "...</code></td>" +
+            "<td>" + (x.devShort || "") + "</td>" +
+            "<td>" + (x.time || "") + "</td>" +
+          "</tr>"
+        );
+      }).join("");
+    }
+
+    function openAdmin() {
+      const pin = prompt("Nhập mã PIN Admin để xem nhật ký:");
+      if (pin !== ADMIN_PIN) {
+        if (pin !== null) alert("Sai mã PIN Admin!");
+        return;
+      }
+      renderLogs();
+      document.getElementById("silentBox").style.display = "none";
+      document.getElementById("adminPanel").style.display = "block";
+    }
+
+    function closeAdmin() {
+      document.getElementById("adminPanel").style.display = "none";
+      document.getElementById("silentBox").style.display = "block";
+    }
+
+    function wipeData() {
+      if (!confirm("Xóa toàn bộ log đã lưu trên trình duyệt này?")) return;
+      localStorage.removeItem(DB_KEY);
+      renderLogs();
+    }
+
+    function exportJSON() {
+      const b = new Blob([JSON.stringify(getLogs(), null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(b);
+      a.download = "log_check_ip_thiet_bi_strict.json";
+      a.click();
+    }
+
+    function exportCSV() {
+      const logs = getLogs();
+      const head = ["STT", "KhongTrung", "LyDo", "UID", "UID_Goc", "IPs", "HW_Hash", "FP_Hash", "ThietBi", "ThoiGian"];
+      const rows = logs.map((x, i) => {
+        const ipListText = (Array.isArray(x.ips) && x.ips.length) ? x.ips.join("; ") : (x.ip || "");
+        return [
+          i + 1, x.ok ? "CO" : "KHONG", '"' + (x.reasonText || "") + '"', x.uid, x.ownerUid, '"' + ipListText + '"',
+          x.hwHash, x.fpHash, '"' + String(x.devShort || "").replace(/"/g, '""') + '"', '"' + (x.time || "") + '"'
+        ].join(",");
+      });
+      const csv = "\uFEFF" + [head.join(",")].concat(rows).join("\n");
+      const b = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(b);
+      a.download = "log_check_ip_thiet_bi_strict.csv";
+      a.click();
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", runInstantCheck);
+    } else {
+      runInstantCheck();
+    }
+  </script>
+</body>
+</html>
